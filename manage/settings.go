@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -54,16 +55,22 @@ func defaultSettings() Settings {
 	}
 }
 
+// parseDurationOr accepts a Go duration ("10s", "1m") or a bare number of
+// seconds ("1", "10"), which is how the rate limits were written by hand in
+// MetaTube.json. An empty value or "0" means no throttling.
 func parseDurationOr(s string) (time.Duration, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" || s == "0" {
 		return 0, true
 	}
-	d, err := time.ParseDuration(s)
-	if err != nil {
-		return 0, false
+	if d, err := time.ParseDuration(s); err == nil {
+		return d, true
 	}
-	return d, true
+	// Bare number: seconds.
+	if n, err := strconv.ParseFloat(s, 64); err == nil && n >= 0 {
+		return time.Duration(n * float64(time.Second)), true
+	}
+	return 0, false
 }
 
 // GetSettings returns a copy of the current settings for the console.

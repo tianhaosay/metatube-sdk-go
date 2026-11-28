@@ -110,6 +110,36 @@ func TestContainsGenre(t *testing.T) {
 	}
 }
 
+func TestParseDurationOr(t *testing.T) {
+	cases := []struct {
+		in   string
+		want time.Duration
+		ok   bool
+	}{
+		{"", 0, true},
+		{"0", 0, true},
+		{"0s", 0, true},
+		{"5s", 5 * time.Second, true},
+		{"1m", time.Minute, true},
+		{"1.5s", 1500 * time.Millisecond, true},
+		// Bare numbers mean seconds: hand-written in the old MetaTube.json.
+		{"1", time.Second, true},
+		{"10", 10 * time.Second, true},
+		{"2.5", 2500 * time.Millisecond, true},
+		// Nonsense is rejected rather than silently ignored.
+		{"abc", 0, false},
+		// A negative duration is a valid Go duration; throttle treats it as
+		// "no limit", which is why it parses.
+		{"-5s", -5 * time.Second, true},
+	}
+	for _, c := range cases {
+		got, ok := parseDurationOr(c.in)
+		if ok != c.ok || (ok && got != c.want) {
+			t.Errorf("parseDurationOr(%q) = (%v, %v), want (%v, %v)", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 func TestSettingsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	settingsMu.Lock()
