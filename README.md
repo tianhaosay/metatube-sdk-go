@@ -49,30 +49,55 @@ services:
 | 后端（本仓库） | 容器 `metatube`，默认 `:8080` | 本 fork | 演员/流派中文化、简介处理、运行开关、无码破解类型整理、体检、批量修复、日志 |
 | 控制台（本仓库） | `http://<host>:8080/ui` | 本 fork | 库体检、运行开关、数据源与映射同步、日志 |
 
+## 职责划分：谁写什么
+
+两个部件各管一摊，**同一份数据只有一个写入方**，避免两边抢写：
+
+| 数据 | 写入方 | 说明 |
+|---|---|---|
+| 标题 / 简介 / 演员 / 流派翻译 | **后端** | enrich 管线，刮削后入库前处理 |
+| 「中文字幕」+「无码破解」类型 | **插件** | Organize Metadata 任务，一次遍历同时写两个类型 |
+| 隐藏简介 / 演员兜底 / 冷却间隔 | **后端** | 存在 `manage-settings.json`，控制台可改 |
+
+**类型整理为什么归插件**：它要读文件名（`-LTX` / `-U` / `-UC`）和同目录的外挂字幕文件，
+这些在 Emby 进程里天然可得；而且「中文字幕」本来就是上游插件的能力，把「无码破解」
+放在同一个 `switch`、同一次 `UpdateItem` 里写，两个类型天然一致，也不会与插件升级冲突。
+
+后端因此**不**碰这两个类型。
+
 ## 运行开关为什么在后端
 
-隐藏简介、演员兜底、FANZA/JavDB 冷却、无码破解类型整理这些开关，本来挂在插件设置页上。
+隐藏简介、演员兜底、FANZA/JavDB 冷却这些开关，本来挂在插件设置页上。
 **上游原版插件不声明这些字段**，Emby 保存设置时会把它们从 `MetaTube.json` 里删掉，
 所以现在由后端自己掌管，存在数据目录的 `manage-settings.json` 里：
 
 - 在控制台 `http://<host>:8080/ui` 的「运行开关」卡片里改，保存后立即生效；
 - 也可以直接编辑 `manage-settings.json`，后端 15 秒内自动跟随；
-- **插件用原版还是定制版都不影响它们**，插件升级也不会丢。
+- **插件升级不会丢**，它们不在 `MetaTube.json` 里。
 
 首次启动时如果 `MetaTube.json` 里还有这些老字段，后端会自动读一次做迁移，之后以 `manage-settings.json` 为准。
 
-「无码破解」类型整理也搬到了后端：每天在控制台设定的钟点跑一次（默认 03:00），
-按文件名里有没有 `-LTX` / `-U` / `-UC` 判断，加上后缀就加类型、改名去掉后缀就摘除，
-**只动这一个类型，不碰封面和图片**。控制台上也能随时点「立即整理一次」。
+## 与上游保持一致的约定
+
+这个 fork 的改动刻意压缩到最小，**上游文件只留钩子，功能放在 fork 独占的文件里**，
+这样拉取上游更新时几乎不会冲突：
+
+- `cmd/cmd.go` 保持上游结构，只调用三个钩子（`registerExtraFlags` / `prepareExtra` / `mountExtra`），
+  全部实现放在 `cmd/extra.go`；该文件相对上游的差异约 8 行。
+- 配置字段通过内嵌的 `Extra` 结构体加入，不改上游的字段列表。
+- `manage/`、`common/enrich/`、`common/mapping/`、`internal/seed/` 等是 fork 独占的包，
+  上游没有同名文件，天然零冲突。
+- 插件侧同理：「无码破解」块与上游「中文字幕」块**写法完全同构**（同样的 `switch`、
+  同样复用 `HasTag` 辅助方法），配置项放在 `PluginConfiguration.Plus.cs` 这个新文件里，
+  上游的 `PluginConfiguration.cs` 只加 `partial` 关键字。
 
 ## 配套插件
 
-插件现在推荐**直接用上游原版**，能少一层维护。定制版
-[`tianhaosay/metatube-plus`](https://github.com/tianhaosay/metatube-plus) 仍然可用，
-它的额外能力是插件侧的中文字幕角标处理；功能上后端都已覆盖。
+插件需用定制版 [`tianhaosay/metatube-plus`](https://github.com/tianhaosay/metatube-plus)，
+它在上游基础上只多了「无码破解」类型的维护（与「中文字幕」同一套逻辑同时写入）。
 
-> 如果曾经装过定制版插件，建议把插件设置页的 **Enable auto update 关掉**，
-> 否则插件的定时任务会去上游仓库拉新版，把你的定制 DLL 覆盖成原版。
+> 插件设置页的 **Enable auto update** 保持开启即可：它会跟随上游更新，
+> 但定制内容在独立文件里，实际影响很小；若想锁定版本可关掉。
 
 ## 功能
 
@@ -188,13 +213,10 @@ healthcheck:
 | GET | `/ui/api/logs` | 处理日志 |
 | GET | `/ui/api/settings` | 运行开关（可读写） |
 | POST | `/ui/api/settings` | 保存运行开关 |
-| GET | `/ui/api/uncensored/status` | 无码破解整理进度 |
-| POST | `/ui/api/uncensored/start` | 立即整理一次 |
 | GET | `/ui/api/plugin-translation` | 翻译联动状态 |
 
-> 「无码破解」类型由后端维护：每天在设定钟点跑一次，也可在控制台上手动触发。
-> 「中文字幕」类型仍由**插件**的 Organize Metadata 任务（每天 03:00）维护，
-> 上游原版插件即自带该能力，后端不重复处理。
+> 「中文字幕」与「无码破解」两个类型都由**插件**的 Organize Metadata 任务维护
+> （一次遍历同时写入，见[职责划分](#职责划分谁写什么)），后端不提供相关接口。
 
 刮削接口与上游一致：`/v1/movies/{provider}/{id}`、`/v1/search`、`/v1/actors/...`、`/v1/translate` 等，见上游文档。
 
