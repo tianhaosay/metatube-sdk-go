@@ -48,8 +48,12 @@ services:
       # 留空表示不鉴权，插件 Token 也留空即可（仅限内网）
       - MT_TOKEN=
 
-      # Emby 插件配置目录（只读挂载），后端据此读取翻译设置与运行开关
+      # Emby 插件配置目录（只读挂载），后端据此读取翻译引擎与密钥
       - MT_EMBY_PLUGIN_DIR=/emby-plugins
+
+      # 后端自己的运行开关文件（隐藏简介/演员兜底/冷却/无码破解整理）。
+      # 必须放在可写的数据卷里，否则重启后开关回到默认值。
+      - MT_MANAGE_SETTINGS_FILE=/data/manage-settings.json
 
       # 数据源白名单（可选）：下面把大部分源优先级设为 0，只留 FANZA / JavBus / FC2。
       # 想启用全部数据源，删掉这一段即可。

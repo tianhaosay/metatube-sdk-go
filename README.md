@@ -7,7 +7,7 @@
 [![Go Linter](https://img.shields.io/github/actions/workflow/status/tianhaosay/metatube-sdk-go/linter.yml?branch=main&style=flat-square&logo=githubactions&label=golangci-lint)](https://github.com/tianhaosay/metatube-sdk-go/actions/workflows/linter.yml)
 [![Test](https://img.shields.io/github/actions/workflow/status/tianhaosay/metatube-sdk-go/test.yml?branch=main&style=flat-square&logo=github-actions&label=test)](https://github.com/tianhaosay/metatube-sdk-go/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/tianhaosay/metatube-sdk-go?style=flat-square&label=release)](https://github.com/tianhaosay/metatube-sdk-go/releases)
-[![Go Version](https://img.shields.io/badge/go-1.26-30dff3?style=flat-square&logo=go)](go.mod)
+[![Go Version](https://img.shields.io/badge/go-1.27-30dff3?style=flat-square&logo=go)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-e4682a?style=flat-square)](LICENSE)
 
 ## 直接用现成镜像（最快上手）
@@ -45,19 +45,34 @@ services:
 
 | 部件 | 在哪 | 来源 | 负责什么 |
 |---|---|---|---|
-| MetaTube 插件 | Emby 内（`MetaTube.dll`） | 上游原版 + 本套定制（见下） | 取数通道、标题/简介翻译、插件设置页；定制只多 4 个与后端联动的开关 |
-| 后端（本仓库） | 容器 `metatube`，默认 `:8080` | 本 fork | 演员/流派中文化、简介处理、体检、批量修复、日志 |
-| 控制台（本仓库） | `http://<host>:8080/ui` | 本 fork | 库体检、数据源与映射同步、日志 |
+| MetaTube 插件 | Emby 内（`MetaTube.dll`） | **上游原版即可** | 取数通道、标题/简介翻译、插件设置页 |
+| 后端（本仓库） | 容器 `metatube`，默认 `:8080` | 本 fork | 演员/流派中文化、简介处理、运行开关、无码破解类型整理、体检、批量修复、日志 |
+| 控制台（本仓库） | `http://<host>:8080/ui` | 本 fork | 库体检、运行开关、数据源与映射同步、日志 |
 
-## 配套插件（推荐组合）
+## 运行开关为什么在后端
 
-后端搭配定制插件 [`tianhaosay/metatube-plus`](https://github.com/tianhaosay/metatube-plus) 才能完整发挥：
+隐藏简介、演员兜底、FANZA/JavDB 冷却、无码破解类型整理这些开关，本来挂在插件设置页上。
+**上游原版插件不声明这些字段**，Emby 保存设置时会把它们从 `MetaTube.json` 里删掉，
+所以现在由后端自己掌管，存在数据目录的 `manage-settings.json` 里：
 
-- 插件设置页直接出现后端要读的 4 个开关（隐藏作品简介 / 演员兜底 / FANZA 冷却 / JavDB 冷却），改完约 15 秒生效，不用碰配置文件；
-- 默认 `TranslationMode=Both`、`TranslationEngine=GoogleFree`，装上就能翻标题与简介，不需要先填密钥；
-- 下载：[插件 Releases](https://github.com/tianhaosay/metatube-plus/releases)（`MetaTube.zip` / `MetaTube.dll`）。
+- 在控制台 `http://<host>:8080/ui` 的「运行开关」卡片里改，保存后立即生效；
+- 也可以直接编辑 `manage-settings.json`，后端 15 秒内自动跟随；
+- **插件用原版还是定制版都不影响它们**，插件升级也不会丢。
 
-只装上游原版插件也能跑，但那 4 个开关要手工写进 `MetaTube.json`，并且没有控制台、库体检和批量修复。
+首次启动时如果 `MetaTube.json` 里还有这些老字段，后端会自动读一次做迁移，之后以 `manage-settings.json` 为准。
+
+「无码破解」类型整理也搬到了后端：每天在控制台设定的钟点跑一次（默认 03:00），
+按文件名里有没有 `-LTX` / `-U` / `-UC` 判断，加上后缀就加类型、改名去掉后缀就摘除，
+**只动这一个类型，不碰封面和图片**。控制台上也能随时点「立即整理一次」。
+
+## 配套插件
+
+插件现在推荐**直接用上游原版**，能少一层维护。定制版
+[`tianhaosay/metatube-plus`](https://github.com/tianhaosay/metatube-plus) 仍然可用，
+它的额外能力是插件侧的中文字幕角标处理；功能上后端都已覆盖。
+
+> 如果曾经装过定制版插件，建议把插件设置页的 **Enable auto update 关掉**，
+> 否则插件的定时任务会去上游仓库拉新版，把你的定制 DLL 覆盖成原版。
 
 ## 功能
 
@@ -129,8 +144,9 @@ MT_MANAGE_EMBY_LIBRARIES=<library id>        # 逗号分隔；留空表示不限
 - 端口的默认值：后端 `8080`，Emby `8096`。本项目没有规定 Emby 端口，模板里写的是默认值。
 - `MT_TOKEN` 留空表示不鉴权，插件 Token 也留空即可（仅限内网）。
 - 映射表目录**必须可写**：流派词典、刷新进度、负缓存都写在这里。
-- `MT_EMBY_PLUGIN_DIR` 指向 Emby 插件配置目录（只读挂载），后端据此读取翻译设置与运行开关；不挂载则只是读不到插件设置，映射仍工作。
-- `MT_DISABLE_SUMMARY`、`MT_ACTOR_FALLBACK`、`MT_MAPPING_SYNC_INTERVAL` 等是启动默认值，运行期以插件设置页为准。
+- `MT_EMBY_PLUGIN_DIR` 指向 Emby 插件配置目录（只读挂载），后端据此读取**翻译引擎与密钥**（这部分仍以插件设置页为准）；不挂载则只是读不到插件设置，映射仍工作。
+- `MT_MANAGE_SETTINGS_FILE` 是后端自己的运行开关文件，默认 `/data/manage-settings.json`，**必须放在可写卷里**，否则重启后开关会回到默认值。
+- `MT_DISABLE_SUMMARY`、`MT_ACTOR_FALLBACK`、`MT_MAPPING_SYNC_INTERVAL` 是**启动默认值**；运行期以控制台「运行开关」卡片（即 `manage-settings.json`）为准，两者冲突时后者胜出。
 
 健康检查：
 
@@ -170,11 +186,15 @@ healthcheck:
 | GET | `/ui/api/paths` | 可选文件夹列表 |
 | POST | `/ui/api/mapping/sync` | 立即同步在线映射表 |
 | GET | `/ui/api/logs` | 处理日志 |
-| GET | `/ui/api/settings` | 插件设置镜像（只读） |
+| GET | `/ui/api/settings` | 运行开关（可读写） |
+| POST | `/ui/api/settings` | 保存运行开关 |
+| GET | `/ui/api/uncensored/status` | 无码破解整理进度 |
+| POST | `/ui/api/uncensored/start` | 立即整理一次 |
 | GET | `/ui/api/plugin-translation` | 翻译联动状态 |
 
-> 「无码破解」与「中文字幕」类型不在后端接口里维护，它们由定制插件的
-> **Organize Metadata** 定时任务（每天 03:00）自动增删；可在插件设置页用开关控制，见[配套插件](https://github.com/tianhaosay/metatube-plus)。
+> 「无码破解」类型由后端维护：每天在设定钟点跑一次，也可在控制台上手动触发。
+> 「中文字幕」类型仍由**插件**的 Organize Metadata 任务（每天 03:00）维护，
+> 上游原版插件即自带该能力，后端不重复处理。
 
 刮削接口与上游一致：`/v1/movies/{provider}/{id}`、`/v1/search`、`/v1/actors/...`、`/v1/translate` 等，见上游文档。
 
