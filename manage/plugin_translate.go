@@ -9,9 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/metatube-community/metatube-sdk-go/common/throttle"
-	"github.com/metatube-community/metatube-sdk-go/provider/fanza"
-	"github.com/metatube-community/metatube-sdk-go/provider/javdb"
 	"github.com/metatube-community/metatube-sdk-go/translate"
 )
 
@@ -25,9 +22,13 @@ import (
 //
 // Changing the engine or key in the plugin page is picked up without a restart.
 
-// pluginSettingsConfig is the complete subset of MetaTube.json that the backend
-// mirrors: connection info, translation engine and credentials, and the four
-// runtime toggles. The plugin settings page is their single source of truth.
+// pluginSettingsConfig is the subset of MetaTube.json the backend mirrors from
+// the native plugin settings page: connection info and the translation engine.
+//
+// The runtime toggles (summary, actor fallback, rate limits) are deliberately
+// absent: an upstream plugin build does not declare them, so Emby drops them
+// from MetaTube.json on every settings save. They are owned by the backend
+// settings file instead (see settings.go).
 type pluginSettingsConfig struct {
 	// Connection.
 	Server string `json:"Server"`
@@ -45,12 +46,6 @@ type pluginSettingsConfig struct {
 	OpenAiApiKey      string `json:"OpenAiApiKey"`
 	OpenAiApiUrl      string `json:"OpenAiApiUrl"`
 	OpenAiModel       string `json:"OpenAiModel"`
-
-	// Runtime toggles, shown as checkboxes / inputs in the plugin page.
-	DisableSummary      bool   `json:"DisableSummary"`
-	EnableActorFallback bool   `json:"EnableActorFallback"`
-	FanzaRateLimit      string `json:"FanzaRateLimit"`
-	JavdbRateLimit      string `json:"JavdbRateLimit"`
 }
 
 // GetPluginTranslationInfo exposes the read-only translation linkage view; the
@@ -228,46 +223,22 @@ func applyPluginTranslation() {
 	}
 }
 
-// applyPluginSettings applies the plugin-mirrored runtime toggles to the live
-// pipeline and providers. The plugin settings page is the only source for them.
-func applyPluginSettings() {
-	app := getPipeline()
-	if app == nil {
-		return
-	}
-	pc, ok := readPluginTranslationConfig()
-	if !ok {
-		return
-	}
-	app.SetDisableSummary(pc.DisableSummary)
-	app.SetActorFallbackEnabled(pc.EnableActorFallback)
-	if d, ok := parseDurationOr(pc.FanzaRateLimit); ok {
-		throttle.Set(fanza.Name, d)
-	}
-	if d, ok := parseDurationOr(pc.JavdbRateLimit); ok {
-		throttle.Set(javdb.Name, d)
-	}
-	settingsMu.Lock()
-	settings = Settings{
-		DisableSummary: pc.DisableSummary,
-		ActorFallback:  pc.EnableActorFallback,
-		FanzaRateLimit: pc.FanzaRateLimit,
-		JavdbRateLimit: pc.JavdbRateLimit,
-	}
-	settingsMu.Unlock()
-}
-
-// StartPluginSettingsWatch applies all plugin-driven settings once, then polls
-// MetaTube.json every 15s for changes. Called from cmd.Router.
+// StartPluginSettingsWatch applies the plugin-driven translator once, then
+// polls MetaTube.json every 15s for changes and reloads the backend's own
+// settings file when it was edited directly. Called from cmd.Router.
+//
+// The runtime toggles are NOT read from MetaTube.json: an upstream plugin
+// build does not declare those fields, so Emby drops them on every settings
+// save. They live in the backend settings file instead (see settings.go).
 func StartPluginSettingsWatch() {
 	applyPluginTranslation()
-	applyPluginSettings()
+	ApplySettings()
 	go func() {
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		for range ticker.C {
 			applyPluginTranslation()
-			applyPluginSettings()
+			reloadSettingsIfChanged()
 		}
 	}()
 }

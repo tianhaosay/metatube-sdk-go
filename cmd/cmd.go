@@ -70,6 +70,11 @@ var Config = &struct {
 	// directories, used for conflict checks against the plugin's settings.
 	EmbyPluginDir string
 
+	// ManageSettingsFile is the backend-owned runtime settings JSON. It holds
+	// the switches that used to live on the plugin settings page, which an
+	// upstream plugin build no longer declares.
+	ManageSettingsFile string
+
 	// ActorFallback is a CSV of provider names consulted when a scrape
 	// returned no actors (e.g. "JavDB"). Empty disables the fallback.
 	ActorFallback string
@@ -106,6 +111,7 @@ func init() {
 	// Operator console.
 	flag.BoolVar(&Config.Manage, "manage", false, "Enable the operator console (/ui)")
 	flag.StringVar(&Config.EmbyPluginDir, "emby-plugin-dir", "/emby-plugins", "Read-only mount of Emby plugin configurations (for conflict checks)")
+	flag.StringVar(&Config.ManageSettingsFile, "manage-settings-file", "/data/manage-settings.json", "Backend-owned runtime settings JSON (summary, actor fallback, rate limits, uncensored genre)")
 	flag.StringVar(&Config.ManageEmbyURL, "manage-emby-url", "", "Emby server base URL for the operator console")
 	flag.StringVar(&Config.ManageEmbyAPIKey, "manage-emby-api-key", "", "Emby API key for the operator console")
 	flag.StringVar(&Config.ManageEmbyUserID, "manage-emby-user-id", "", "Emby user id for the operator console")
@@ -164,6 +170,9 @@ func applyMetaTubeEnvOverrides() {
 	}
 	if v := os.Getenv("MT_EMBY_PLUGIN_DIR"); v != "" {
 		Config.EmbyPluginDir = v
+	}
+	if v := os.Getenv("MT_MANAGE_SETTINGS_FILE"); v != "" {
+		Config.ManageSettingsFile = v
 	}
 	if v := os.Getenv("MT_ACTOR_FALLBACK"); v != "" {
 		Config.ActorFallback = v
@@ -276,6 +285,7 @@ func Router(names ...string) *gin.Engine {
 			EmbyLibraryIDs:      libraries,
 			ActorMappingPath:    Config.MappingActorFile,
 			EmbyPluginDir:       Config.EmbyPluginDir,
+			SettingsFile:        Config.ManageSettingsFile,
 			MappingOnline:       Config.MappingOnline && Config.MappingActorFile != "",
 			MappingSyncInterval: Config.MappingSyncInterval,
 		})

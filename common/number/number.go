@@ -6,8 +6,11 @@ import (
 	"strings"
 )
 
-// restoreTags lists suffixes appended by AI mosaic-restoration tools; they are
-// not part of the number.
+// restoreTags are suffixes appended by AI mosaic-restoration tools, which
+// are not a part of the movie number. For instance, Jasna appends "-LTX"
+// when the LTX restoration model is used (e.g. "ABP-030-LTX"), and such
+// numbers must be trimmed to "ABP-030" before searching, otherwise they
+// cannot be matched by any provider.
 const restoreTags = `ltx|basicvsr(?:\+\+)?`
 
 func Trim(s string) string {
@@ -30,7 +33,6 @@ func Trim(s string) string {
 		ReplaceAllString(s, "${pattern}") // trim makers
 	s = regexp.MustCompile(`^(?i)\s*(FC2[-_]?PPV)[-_]`).
 		ReplaceAllString(s, "FC2-") // normalize fc2 prefixes
-	// Strip AI restoration tags such as -LTX / -BASICVSR; not part of the number.
 	for re := regexp.MustCompile(`(?i)([-_](c|uc|ch|cd\d{1,2}|` + restoreTags + `)|hhb\d*|ch|A|B|C|D)\s*$`); re.MatchString(s); {
 		s = re.ReplaceAllString(s, "") // repeatedly trim suffixes
 	}

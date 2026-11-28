@@ -41,6 +41,10 @@ type Config struct {
 
 	// EmbyPluginDir is a read-only mount of Emby's plugin configuration dir.
 	EmbyPluginDir string
+
+	// SettingsFile is the backend-owned settings JSON (see settings.go). An
+	// empty path keeps the values in memory only.
+	SettingsFile string
 }
 
 var (
@@ -72,6 +76,11 @@ func Setup(c *Config) {
 	mu.Unlock()
 
 	initSettings()
+	// The daily "无码破解" pass lives here now: an upstream plugin build has no
+	// such task (see uncensored.go).
+	if c.EmbyURL != "" && c.EmbyAPIKey != "" {
+		StartUncensoredScheduler()
+	}
 	if c.MappingOnline {
 		go func() {
 			// First sync shortly after startup.

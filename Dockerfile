@@ -1,19 +1,25 @@
-FROM golang:alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:alpine AS builder
 
 # GOPROXY is overridable via --build-arg GOPROXY=... ; goproxy.cn first for
 # networks where proxy.golang.org (GCS backend) is unreliable.
 ARG GOPROXY=https://goproxy.cn,https://proxy.golang.org,direct
 ENV GOPROXY=${GOPROXY}
 
+RUN apk add --update --no-cache --no-progress make git
+
 WORKDIR /src
+
 COPY . /src
 
-RUN apk add --update --no-cache --no-progress make git \
-    && make server
+# Cross-compile for the target platform so one build serves amd64 and arm64.
+ARG TARGETOS TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    GOOS=$TARGETOS GOARCH=$TARGETARCH make server
 
 FROM alpine:latest
 LABEL org.opencontainers.image.licenses=Apache-2.0
-LABEL org.opencontainers.image.source="https://github.com/metatube-community/metatube-sdk-go"
+LABEL org.opencontainers.image.source="https://github.com/tianhaosay/metatube-sdk-go"
 
 COPY --from=builder /src/build/metatube-server .
 

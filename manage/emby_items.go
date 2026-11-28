@@ -160,29 +160,55 @@ func (c *EmbyClient) WipeMetadata(itemID string) error {
 // Emby stores genres twice: the "Genres" string list and the "GenreItems" object
 // list. Both must be updated or the item's genre filter does not see the value.
 func (c *EmbyClient) AddGenre(itemID, genre string) error {
+	return c.setGenre(itemID, genre, true)
+}
+
+// RemoveGenre drops one genre from an item, keeping every other one.
+func (c *EmbyClient) RemoveGenre(itemID, genre string) error {
+	return c.setGenre(itemID, genre, false)
+}
+
+// setGenre adds or removes one genre while preserving the rest.
+//
+// Emby stores genres twice: the "Genres" string list and the "GenreItems" object
+// list. Both must be rewritten in the same request or the item's genre filter
+// keeps showing a stale value.
+func (c *EmbyClient) setGenre(itemID, genre string, add bool) error {
+	genre = strings.TrimSpace(genre)
+	if genre == "" {
+		return fmt.Errorf("流派名不能为空")
+	}
 	dto, err := c.itemDTO(itemID)
 	if err != nil {
 		return err
 	}
+
 	names := make([]string, 0, 8)
 	seen := map[string]struct{}{}
+	present := false
 	if raw, ok := dto["Genres"].([]any); ok {
 		for _, v := range raw {
-			if s, _ := v.(string); strings.TrimSpace(s) != "" {
-				key := strings.ToLower(strings.TrimSpace(s))
-				if _, dup := seen[key]; dup {
-					continue
-				}
-				seen[key] = struct{}{}
-				names = append(names, strings.TrimSpace(s))
+			s, _ := v.(string)
+			s = strings.TrimSpace(s)
+			if s == "" {
+				continue
 			}
+			key := strings.ToLower(s)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			if key == strings.ToLower(genre) {
+				present = true
+				if !add {
+					continue // drop it
+				}
+			}
+			seen[key] = struct{}{}
+			names = append(names, s)
 		}
 	}
-	if strings.TrimSpace(genre) != "" {
-		key := strings.ToLower(strings.TrimSpace(genre))
-		if _, dup := seen[key]; !dup {
-			names = append(names, strings.TrimSpace(genre))
-		}
+	if add && !present {
+		names = append(names, genre)
 	}
 
 	genres := make([]any, 0, len(names))

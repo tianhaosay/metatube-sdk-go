@@ -142,12 +142,29 @@
       <!-- 数据源与映射同步 -->
       <section id="page-sources" class="hide">
         <div class="card">
-          <h2>基础设置（在 Emby 插件页修改，此处只读）</h2>
-          <div id="pluginSettings" class="muted">读取中…</div>
-          <div class="notice" style="margin-top:10px">
-            以下设置请在 <b>Emby → 插件 → MetaTube</b> 里改；后端约 15 秒自动跟随。
-            翻译引擎 / 密钥 / 翻译模式 / 隐藏简介 / 演员兜底 / 冷却都在那一页。
+          <h2>运行开关（后端保存，装原版插件也不受影响）</h2>
+          <div id="settingsForm" class="muted">读取中…</div>
+          <div class="row" style="margin-top:10px">
+            <button onclick="saveSettings()">保存并立即生效</button>
+            <span class="muted" id="settingsMsg"></span>
           </div>
+          <div class="notice" style="margin-top:10px">
+            这些开关由<b>后端</b>掌管，保存在数据目录的 <b>manage-settings.json</b>。
+            以前它们在 Emby 插件设置页，换成原版插件后那一页会丢弃这些字段，所以改到这里。
+            翻译引擎 / 密钥 / 翻译模式仍在 <b>Emby → 插件 → MetaTube</b>。
+          </div>
+        </div>
+        <div class="card">
+          <h2>无码破解类型整理</h2>
+          <div id="uncensoredInfo" class="muted">读取中…</div>
+          <div class="row" style="margin-top:8px">
+            <button onclick="startUncensored()">立即整理一次</button>
+            <span class="muted" id="uncensoredMsg"></span>
+          </div>
+          <p class="muted">
+            按文件名判定：带 <b>-LTX</b> / <b>-U</b> / <b>-UC</b> 的影片加「无码破解」类型，改名去掉后缀后自动摘除。
+            只改这一个类型，不碰封面和图片。每天在设定钟点自动跑一次。
+          </p>
         </div>
         <div class="card">
           <h2>演员映射表同步</h2>
@@ -206,7 +223,7 @@ document.querySelectorAll('.nav').forEach(n=>n.onclick=()=>{
   document.querySelectorAll('section').forEach(s=>s.classList.add('hide'));
   $('page-'+p).classList.remove('hide');
   if(p==='logs') loadLogs();
-  if(p==='sources'){ loadSettings(); loadMappingInfo(); }
+  if(p==='sources'){ loadSettings(); loadMappingInfo(); loadUncensored(); }
 });
 
 // Header chips
@@ -221,7 +238,7 @@ async function loadStatus(){
 }
 function setChip(id,text,cls){ const el=$(id); if(!el)return; el.className='chip'+(cls?' '+cls:''); el.innerHTML='<span class="dot"></span>'+esc(text); }
 
-async function refreshAll(){ await loadStatus(); if($('pluginSettings')) loadSettings(); }
+async function refreshAll(){ await loadStatus(); if($('settingsForm')) { loadSettings(); loadUncensored(); } }
 
 // Library audit
 const ISSUE_LABEL={title_missing:'无标题',title_japanese:'标题日文',actor_japanese:'演员日文',no_actors:'无演员',genre_japanese:'流派日文',no_image:'无封面'};
@@ -326,21 +343,80 @@ function pollRefresh(){
   },1500);
 }
 
-// Settings mirror (read-only)
+// Settings and the uncensored genre pass
 async function loadSettings(){
   try{
     const t=await api('/plugin-translation');
     const s=await api('/settings');
-    const rows=[
-      ['翻译引擎', esc(t.engine||'-') + (t.enabled?'（已启用）':'（未启用）')],
-      ['翻译模式', esc(t.mode||'-')],
-      ['隐藏作品简介', s.disable_summary?'开启':'关闭'],
-      ['演员兜底 (JavDB)', s.actor_fallback!==false?'开启':'关闭'],
-      ['FANZA 冷却', esc(s.fanza_rate_limit||'0')],
-      ['JavDB 冷却', esc(s.javdb_rate_limit||'5s')],
-    ];
-    $('pluginSettings').innerHTML=rows.map(r=>'<div class="kv"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('');
-  }catch(e){ $('pluginSettings').innerHTML='<span class="muted">读取失败：'+esc(e.message)+'</span>'; }
+    const chk=(id,on,label)=>'<label class="kv" style="cursor:pointer"><span>'+label+'</span><b><input type="checkbox" id="'+id+'" '+(on?'checked':'')+' style="width:auto"></b></label>';
+    $('settingsForm').className='';
+    $('settingsForm').innerHTML=
+      '<div class="kv"><span>翻译引擎</span><b>'+esc(t.engine||'-')+(t.enabled?'（已启用）':'（未启用）')+'</b></div>'+
+      '<div class="kv"><span>翻译模式</span><b>'+esc(t.mode||'-')+'</b></div>'+
+      chk('stDisableSummary', !!s.disable_summary, '隐藏作品简介')+
+      chk('stActorFallback', s.actor_fallback!==false, '演员兜底 (JavDB)')+
+      '<div class="kv"><span>FANZA 冷却</span><b><input id="stFanza" value="'+esc(s.fanza_rate_limit||'0')+'" style="max-width:110px"></b></div>'+
+      '<div class="kv"><span>JavDB 冷却</span><b><input id="stJavdb" value="'+esc(s.javdb_rate_limit||'10s')+'" style="max-width:110px"></b></div>'+
+      chk('stUncensored', s.uncensored_genre!==false, '自动整理「无码破解」类型')+
+      '<div class="kv"><span>每天运行钟点</span><b><input id="stUncHour" type="number" min="0" max="23" value="'+esc(s.uncensored_hour==null?3:s.uncensored_hour)+'" style="max-width:90px"> 时</b></div>';
+  }catch(e){
+    $('settingsForm').innerHTML='<span class="muted">读取失败：'+esc(e.message)+'</span>';
+  }
+}
+
+async function saveSettings(){
+  const body={
+    disable_summary: $('stDisableSummary').checked,
+    actor_fallback: $('stActorFallback').checked,
+    fanza_rate_limit: $('stFanza').value.trim(),
+    javdb_rate_limit: $('stJavdb').value.trim(),
+    uncensored_genre: $('stUncensored').checked,
+    uncensored_hour: Number($('stUncHour').value||3),
+  };
+  try{
+    await api('/settings',{method:'POST',body:JSON.stringify(body)});
+    $('settingsMsg').textContent='已保存并生效';
+    setTimeout(()=>{$('settingsMsg').textContent='';},2500);
+    loadSettings();
+  }catch(e){ $('settingsMsg').textContent='保存失败：'+e.message; }
+}
+
+function fmtUnc(r){
+  if(!r||!r.result) return '';
+  const d=r.result;
+  return '扫描 '+d.scanned+' 部，符合 '+d.matched+' 部，新增 '+d.added+'，移除 '+d.removed
+    +(d.failed?('，失败 '+d.failed):'')+(d.duration?('，耗时 '+d.duration):'');
+}
+
+async function loadUncensored(){
+  try{
+    const r=await api('/uncensored/status');
+    const box=$('uncensoredInfo');
+    if(r.running){ box.textContent='正在整理…'+(r.progress?(' '+Math.round(r.progress)+'%'):''); }
+    else if(r.error){ box.textContent='上次失败：'+r.error; }
+    else if(r.result){ box.textContent='上次运行：'+fmtUnc(r); }
+    else { box.textContent='尚未运行过，将在设定钟点自动执行。'; }
+  }catch(e){ $('uncensoredInfo').textContent='读取失败：'+e.message; }
+}
+
+async function startUncensored(){
+  try{
+    await api('/uncensored/start',{method:'POST',body:'{}'});
+    $('uncensoredMsg').textContent='已开始，可稍后刷新查看';
+    setTimeout(()=>{$('uncensoredMsg').textContent='';},2500);
+    pollUncensored();
+  }catch(e){ $('uncensoredMsg').textContent='启动失败：'+e.message; }
+}
+
+let uncTimer=null;
+function pollUncensored(){
+  if(uncTimer) clearInterval(uncTimer);
+  loadUncensored();
+  uncTimer=setInterval(async()=>{
+    await loadUncensored();
+    const txt=$('uncensoredInfo').textContent||'';
+    if(!txt.startsWith('正在整理')){ clearInterval(uncTimer); uncTimer=null; }
+  },3000);
 }
 
 // Folder scope and mapping table
@@ -396,6 +472,7 @@ refreshAll();
 loadPaths();
 bindPrefs();
 loadSettings();
+pollUncensored();
 pollRefresh();
 setInterval(loadStatus,30000);
 </script>
