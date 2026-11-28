@@ -155,15 +155,16 @@
           </div>
         </div>
         <div class="card">
-          <h2>无码破解类型整理</h2>
-          <div id="uncensoredInfo" class="muted">读取中…</div>
-          <div class="row" style="margin-top:8px">
-            <button onclick="startUncensored()">立即整理一次</button>
-            <span class="muted" id="uncensoredMsg"></span>
-          </div>
+          <h2>类型整理（由插件负责）</h2>
           <p class="muted">
-            按文件名判定：带 <b>-LTX</b> / <b>-U</b> / <b>-UC</b> 的影片加「无码破解」类型，改名去掉后缀后自动摘除。
-            只改这一个类型，不碰封面和图片。每天在设定钟点自动跑一次。
+            「中文字幕」与「无码破解」两个类型由 Emby 的 MetaTube 插件
+            <b>Organize Metadata</b> 计划任务在一次遍历中同时写入，后端不重复处理，
+            避免两边抢写同一字段。
+          </p>
+          <p class="muted" style="margin-top:8px">
+            任务位置：Emby → 计划任务 → MetaTube → Organize Metadata。规则是：文件名带
+            <b>-LTX</b> / <b>-U</b> / <b>-UC</b> 判为无码破解；带「中文字幕」或 <b>-C</b> / <b>-UC</b> / <b>-ch</b>
+            段、或同目录有中文外挂字幕判为中文字幕。
           </p>
         </div>
         <div class="card">
@@ -223,7 +224,6 @@ document.querySelectorAll('.nav').forEach(n=>n.onclick=()=>{
   document.querySelectorAll('section').forEach(s=>s.classList.add('hide'));
   $('page-'+p).classList.remove('hide');
   if(p==='logs') loadLogs();
-  if(p==='sources'){ loadSettings(); loadMappingInfo(); loadUncensored(); }
 });
 
 // Header chips
@@ -238,7 +238,7 @@ async function loadStatus(){
 }
 function setChip(id,text,cls){ const el=$(id); if(!el)return; el.className='chip'+(cls?' '+cls:''); el.innerHTML='<span class="dot"></span>'+esc(text); }
 
-async function refreshAll(){ await loadStatus(); if($('settingsForm')) { loadSettings(); loadUncensored(); } }
+async function refreshAll(){ await loadStatus(); if($('settingsForm')) { loadSettings(); } }
 
 // Library audit
 const ISSUE_LABEL={title_missing:'无标题',title_japanese:'标题日文',actor_japanese:'演员日文',no_actors:'无演员',genre_japanese:'流派日文',no_image:'无封面'};
@@ -343,7 +343,7 @@ function pollRefresh(){
   },1500);
 }
 
-// Settings and the uncensored genre pass
+// Settings
 async function loadSettings(){
   try{
     const t=await api('/plugin-translation');
@@ -356,9 +356,7 @@ async function loadSettings(){
       chk('stDisableSummary', !!s.disable_summary, '隐藏作品简介')+
       chk('stActorFallback', s.actor_fallback!==false, '演员兜底 (JavDB)')+
       '<div class="kv"><span>FANZA 冷却</span><b><input id="stFanza" value="'+esc(s.fanza_rate_limit||'0')+'" style="max-width:110px"></b></div>'+
-      '<div class="kv"><span>JavDB 冷却</span><b><input id="stJavdb" value="'+esc(s.javdb_rate_limit||'10s')+'" style="max-width:110px"></b></div>'+
-      chk('stUncensored', s.uncensored_genre!==false, '自动整理「无码破解」类型')+
-      '<div class="kv"><span>每天运行钟点</span><b><input id="stUncHour" type="number" min="0" max="23" value="'+esc(s.uncensored_hour==null?3:s.uncensored_hour)+'" style="max-width:90px"> 时</b></div>';
+      '<div class="kv"><span>JavDB 冷却</span><b><input id="stJavdb" value="'+esc(s.javdb_rate_limit||'10s')+'" style="max-width:110px"></b></div>';
   }catch(e){
     $('settingsForm').innerHTML='<span class="muted">读取失败：'+esc(e.message)+'</span>';
   }
@@ -370,8 +368,6 @@ async function saveSettings(){
     actor_fallback: $('stActorFallback').checked,
     fanza_rate_limit: $('stFanza').value.trim(),
     javdb_rate_limit: $('stJavdb').value.trim(),
-    uncensored_genre: $('stUncensored').checked,
-    uncensored_hour: Number($('stUncHour').value||3),
   };
   try{
     await api('/settings',{method:'POST',body:JSON.stringify(body)});
@@ -381,43 +377,6 @@ async function saveSettings(){
   }catch(e){ $('settingsMsg').textContent='保存失败：'+e.message; }
 }
 
-function fmtUnc(r){
-  if(!r||!r.result) return '';
-  const d=r.result;
-  return '扫描 '+d.scanned+' 部，符合 '+d.matched+' 部，新增 '+d.added+'，移除 '+d.removed
-    +(d.failed?('，失败 '+d.failed):'')+(d.duration?('，耗时 '+d.duration):'');
-}
-
-async function loadUncensored(){
-  try{
-    const r=await api('/uncensored/status');
-    const box=$('uncensoredInfo');
-    if(r.running){ box.textContent='正在整理…'+(r.progress?(' '+Math.round(r.progress)+'%'):''); }
-    else if(r.error){ box.textContent='上次失败：'+r.error; }
-    else if(r.result){ box.textContent='上次运行：'+fmtUnc(r); }
-    else { box.textContent='尚未运行过，将在设定钟点自动执行。'; }
-  }catch(e){ $('uncensoredInfo').textContent='读取失败：'+e.message; }
-}
-
-async function startUncensored(){
-  try{
-    await api('/uncensored/start',{method:'POST',body:'{}'});
-    $('uncensoredMsg').textContent='已开始，可稍后刷新查看';
-    setTimeout(()=>{$('uncensoredMsg').textContent='';},2500);
-    pollUncensored();
-  }catch(e){ $('uncensoredMsg').textContent='启动失败：'+e.message; }
-}
-
-let uncTimer=null;
-function pollUncensored(){
-  if(uncTimer) clearInterval(uncTimer);
-  loadUncensored();
-  uncTimer=setInterval(async()=>{
-    await loadUncensored();
-    const txt=$('uncensoredInfo').textContent||'';
-    if(!txt.startsWith('正在整理')){ clearInterval(uncTimer); uncTimer=null; }
-  },3000);
-}
 
 // Folder scope and mapping table
 const PREF_KEY='mt_console_prefs_v1';
@@ -472,7 +431,6 @@ refreshAll();
 loadPaths();
 bindPrefs();
 loadSettings();
-pollUncensored();
 pollRefresh();
 setInterval(loadStatus,30000);
 </script>

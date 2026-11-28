@@ -76,11 +76,6 @@ func Setup(c *Config) {
 	mu.Unlock()
 
 	initSettings()
-	// The daily "无码破解" pass lives here now: an upstream plugin build has no
-	// such task (see uncensored.go).
-	if c.EmbyURL != "" && c.EmbyAPIKey != "" {
-		StartUncensoredScheduler()
-	}
 	if c.MappingOnline {
 		go func() {
 			// First sync shortly after startup.

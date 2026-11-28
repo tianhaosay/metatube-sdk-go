@@ -41,8 +41,6 @@ func RegisterRoutes(r gin.IRouter, apiMiddleware ...gin.HandlerFunc) {
 		api.GET("/logs", getLogs)
 		api.GET("/settings", getSettings)
 		api.POST("/settings", postSettings)
-		api.GET("/uncensored/status", getUncensoredStatus)
-		api.POST("/uncensored/start", postUncensoredStart)
 		api.GET("/consistency", getConsistency)
 		api.GET("/plugin-translation", getPluginTranslation)
 		api.POST("/translate-test", postTranslateTest)
@@ -148,9 +146,9 @@ func getSettings(c *gin.Context) {
 	jsonOK(c, GetSettings())
 }
 
-// postSettings saves the backend-owned runtime toggles. These used to be extra
-// fields on the plugin settings page; an upstream plugin build no longer
-// declares them, so the console is now their editor.
+// postSettings saves the backend-owned runtime toggles. The genre upkeep
+// ("中文字幕" / "无码破解") stays in the plugin's Organize Metadata task, so it is
+// deliberately not part of this form.
 func postSettings(c *gin.Context) {
 	var s Settings
 	if err := c.ShouldBindJSON(&s); err != nil {
@@ -162,15 +160,6 @@ func postSettings(c *gin.Context) {
 		return
 	}
 	jsonOK(c, GetSettings())
-}
-
-func getUncensoredStatus(c *gin.Context) {
-	jsonOK(c, UncensoredStatus())
-}
-
-// postUncensoredStart runs one "无码破解" genre pass in the background.
-func postUncensoredStart(c *gin.Context) {
-	jsonOK(c, StartUncensoredSync())
 }
 
 func uiHandler(c *gin.Context) {

@@ -28,12 +28,6 @@ type Settings struct {
 	JavdbRateLimit string `json:"javdb_rate_limit"`
 	ActorFallback  bool   `json:"actor_fallback"`
 	DisableSummary bool   `json:"disable_summary"`
-
-	// UncensoredGenre keeps the "无码破解" genre in sync with the file name.
-	// It replaces the plugin-side OrganizeMetadataTask addition.
-	UncensoredGenre bool `json:"uncensored_genre"`
-	// UncensoredHour is the local hour the genre pass runs at (0-23).
-	UncensoredHour int `json:"uncensored_hour"`
 }
 
 var (
@@ -46,12 +40,10 @@ var (
 // defaultSettings mirrors the defaults the metatube-plus plugin shipped with.
 func defaultSettings() Settings {
 	return Settings{
-		FanzaRateLimit:  "0",
-		JavdbRateLimit:  "10s",
-		ActorFallback:   true,
-		DisableSummary:  false,
-		UncensoredGenre: true,
-		UncensoredHour:  3,
+		FanzaRateLimit: "0",
+		JavdbRateLimit: "10s",
+		ActorFallback:  true,
+		DisableSummary: false,
 	}
 }
 
@@ -108,9 +100,6 @@ func initSettings() {
 		if strings.TrimSpace(legacy.JavdbRateLimit) != "" {
 			s.JavdbRateLimit = legacy.JavdbRateLimit
 		}
-		if legacy.EnableUncensoredBadge != nil {
-			s.UncensoredGenre = *legacy.EnableUncensoredBadge
-		}
 	}
 	settingsMu.Lock()
 	settings = s
@@ -124,9 +113,6 @@ func initSettings() {
 
 // SaveSettings validates, persists and applies a new settings value.
 func SaveSettings(s Settings) error {
-	if s.UncensoredHour < 0 || s.UncensoredHour > 23 {
-		return errInvalidHour
-	}
 	if _, ok := parseDurationOr(s.FanzaRateLimit); !ok {
 		return errBadFanzaLimit
 	}
@@ -237,7 +223,6 @@ func reloadSettingsIfChanged() {
 }
 
 var (
-	errInvalidHour   = errSettings("运行时段的钟点必须是 0-23")
 	errBadFanzaLimit = errSettings("FANZA 冷却间隔格式无效，例如 3s 或 0")
 	errBadJavdbLimit = errSettings("JavDB 冷却间隔格式无效，例如 10s 或 0")
 )
@@ -251,11 +236,10 @@ func (e errSettings) Error() string { return string(e) }
 // installation; an upstream build drops them the next time its settings page
 // is saved, which is why the backend owns them from then on.
 type legacyPluginSettings struct {
-	DisableSummary        bool    `json:"DisableSummary"`
-	EnableActorFallback   bool    `json:"EnableActorFallback"`
-	FanzaRateLimit        string  `json:"FanzaRateLimit"`
-	JavdbRateLimit        string  `json:"JavdbRateLimit"`
-	EnableUncensoredBadge *bool   `json:"EnableUncensoredBadge"`
+	DisableSummary      bool   `json:"DisableSummary"`
+	EnableActorFallback bool   `json:"EnableActorFallback"`
+	FanzaRateLimit      string `json:"FanzaRateLimit"`
+	JavdbRateLimit      string `json:"JavdbRateLimit"`
 }
 
 // readLegacyPluginSettings reads the plugin-written toggles, if still present.
