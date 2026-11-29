@@ -31,7 +31,7 @@ import (
 
 // Extra is embedded into Config so the upstream field list stays untouched.
 type Extra struct {
-// TranslateLang is the target language for genre translation.
+	// TranslateLang is the target language for genre translation.
 	TranslateLang string
 
 	// summary switch
@@ -202,7 +202,6 @@ func applyExtraEnv() {
 		}
 	}
 }
-
 
 // buildEnrichPipeline assembles the post-processing pipeline used by every
 // provider. Mapping tables load lazily: a missing file only disables that step
