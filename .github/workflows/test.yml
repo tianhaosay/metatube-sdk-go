@@ -1,31 +1,33 @@
 name: Test
 
-concurrency:
-  group: test-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   push:
     branches:
       - 'main'
+    paths-ignore: &paths-ignore
+      - '**.md'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
+    paths-ignore: *paths-ignore
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   go-test:
     name: Go Test
     runs-on: ubuntu-latest
-    services:
-      dind:
-        image: docker:dind-rootless
-        ports:
-          - 2375:2375
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           check-latest: true
           go-version-file: 'go.mod'
