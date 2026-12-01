@@ -1,4 +1,4 @@
-name: GHCR Cleanup
+name: Cleanup
 
 on:
   schedule:
@@ -13,10 +13,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  cleanup:
+  ghcr:
     runs-on: ubuntu-latest
     steps:
-      - uses: dataaxiom/ghcr-cleanup-action@v1
+      - name: Delete untagged images
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: metatube-server
           delete-untagged: true

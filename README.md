@@ -3,6 +3,18 @@
 > 本仓库是 [metatube-community/metatube-sdk-go](https://github.com/metatube-community/metatube-sdk-go) 的定制版。
 > 上游原始的 README 快照保留在 [README.upstream.md](README.upstream.md)，安装方式与 API 文档见 [官方文档](https://metatube-community.github.io)。
 
+[![Build Status][build-badge]](https://github.com/tianhaosay/metatube-sdk-go/actions)
+[![Go Version][go-badge]](https://github.com/tianhaosay/metatube-sdk-go/blob/main/go.mod)
+[![License][license-badge]](https://github.com/tianhaosay/metatube-sdk-go/blob/main/LICENSE)
+[![GitHub Stars][stars-badge]](https://star-history.com/#tianhaosay/metatube-sdk-go&Date)
+[![Releases][release-badge]](https://github.com/tianhaosay/metatube-sdk-go/releases)
+
+[build-badge]: https://img.shields.io/github/actions/workflow/status/tianhaosay/metatube-sdk-go/docker.yml?style=flat-square&branch=main&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSJ3aGl0ZXNtb2tlIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBkPSJNMCAxLjc1QzAgLjc4NC43ODQgMCAxLjc1IDBoMy41QzYuMjE2IDAgNyAuNzg0IDcgMS43NXYzLjVBMS43NSAxLjc1IDAgMCAxIDUuMjUgN0g0djRhMSAxIDAgMCAwIDEgMWg0di0xLjI1QzkgOS43ODQgOS43ODQgOSAxMC43NSA5aDMuNWMuOTY2IDAgMS43NS43ODQgMS43NSAxLjc1djMuNUExLjc1IDEuNzUgMCAwIDEgMTQuMjUgMTZoLTMuNUExLjc1IDEuNzUgMCAwIDEgOSAxNC4yNXYtLjc1SDVBMi41IDIuNSAwIDAgMSAyLjUgMTFWN2gtLjc1QTEuNzUgMS43NSAwIDAgMSAwIDUuMjVabTEuNzUtLjI1YS4yNS4yNSAwIDAgMC0uMjUuMjV2My41YzAgLjEzOC4xMTIuMjUuMjUuMjVoMy41YS4yNS4yNSAwIDAgMCAuMjUtLjI1di0zLjVhLjI1LjI1IDAgMCAwLS4yNS0uMjVabTkgOWEuMjUuMjUgMCAwIDAtLjI1LjI1djMuNWMwIC4xMzguMTEyLjI1LjI1LjI1aDMuNWEuMjUuMjUgMCAwIDAgLjI1LS4yNXYtMy41YS4yNS4yNSAwIDAgMC0uMjUtLjI1WiIvPjwvc3ZnPg%3D%3D
+[go-badge]: https://img.shields.io/github/go-mod/go-version/tianhaosay/metatube-sdk-go?style=flat-square&color=00ADD8&logo=go&logoColor=white
+[license-badge]: https://img.shields.io/github/license/tianhaosay/metatube-sdk-go?style=flat-square&color=D22128&logo=apache&logoColor=white
+[stars-badge]: https://img.shields.io/github/stars/tianhaosay/metatube-sdk-go?style=flat-square&color=yellow&logo=github
+[release-badge]: https://img.shields.io/github/v/release/tianhaosay/metatube-sdk-go?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSJ3aGl0ZXNtb2tlIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBkPSJNMSA3Ljc3NVYyLjc1QzEgMS43ODQgMS43ODQgMSAyLjc1IDFoNS4wMjVjLjQ2NCAwIC45MS4xODQgMS4yMzguNTEzbDYuMjUgNi4yNWExLjc1IDEuNzUgMCAwIDEgMCAyLjQ3NGwtNS4wMjYgNS4wMjZhMS43NSAxLjc1IDAgMCAxLTIuNDc0IDBsLTYuMjUtNi4yNUExLjc1MiAxLjc1MiAwIDAgMSAxIDcuNzc1Wm0xLjUgMGMwIC4wNjYuMDI2LjEzLjA3My4xNzdsNi4yNSA2LjI1YS4yNS4yNSAwIDAgMCAuMzU0IDBsNS4wMjUtNS4wMjVhLjI1LjI1IDAgMCAwIDAtLjM1NGwtNi4yNS02LjI1YS4yNS4yNSAwIDAgMC0uMTc3LS4wNzNIMi43NWEuMjUuMjUgMCAwIDAtLjI1LjI1Wk02IDVhMSAxIDAgMSAxIDAgMiAxIDEgMCAwIDEgMC0yWiIvPjwvc3ZnPg%3D%3D
+
 在 [metatube-community/metatube-sdk-go](https://github.com/metatube-community/metatube-sdk-go) 基础上增强的元数据中文化后端，自带运维控制台；与 Emby 的 MetaTube 插件配套使用，适合个人/家庭的 Emby 媒体库（部署在 NAS、小主机或 Docker 里都可以）。
 
 > A fork of `metatube-sdk-go` that adds metadata Sinicization (Chinese actor and genre normalization), an operator console, JavDB actor fallback and batch library repair, for personal Emby libraries.
