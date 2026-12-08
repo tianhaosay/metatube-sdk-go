@@ -215,7 +215,7 @@ func (fz *FANZA) ParseMovieIDFromURL(rawURL string) (id string, err error) {
 	if err != nil {
 		return
 	}
-	if IsDigitalVideoURL(homepage.String()) {
+	if IsVideoURL(homepage.String()) {
 		id = fz.NormalizeMovieID(
 			homepage.Query().Get("id"))
 	} else if sub := regexp.
@@ -228,7 +228,7 @@ func (fz *FANZA) ParseMovieIDFromURL(rawURL string) (id string, err error) {
 
 func (fz *FANZA) GetMovieInfoByURL(rawURL string) (*model.MovieInfo, error) {
 	throttle.Wait(Name)
-	if IsDigitalVideoURL(rawURL) {
+	if IsVideoURL(rawURL) {
 		return fz.getDigitalMovieInfoByURL(rawURL)
 	}
 	return fz.getMonoMovieInfoByURL(rawURL)
@@ -331,8 +331,7 @@ func (fz *FANZA) getDigitalMovieInfoByURL(rawURL string) (*model.MovieInfo, erro
 }
 
 func (fz *FANZA) getMonoMovieInfoByURL(rawURL string) (info *model.MovieInfo, err error) {
-	id, err := fz.ParseMovieIDFromURL(rawURL)
-	if err != nil {
+	if _, err = fz.ParseMovieIDFromURL(rawURL); err != nil {
 		return
 	}
 
@@ -358,13 +357,23 @@ func (fz *FANZA) getMonoMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 	})
 
 	// Thumb
-	c.OnXML(fmt.Sprintf(`//*[@id="package-src-%s"]`, id), func(e *colly.XMLElement) {
-		info.ThumbURL = e.Request.AbsoluteURL(e.Attr("src"))
+	c.OnXML(`//*[@id="sample-image-block"]//a[@name="package-image"]/img`, func(e *colly.XMLElement) {
+		if src := e.Attr("data-lazy"); src != "" { // `src` is a placeholder gif
+			info.ThumbURL = e.Request.AbsoluteURL(src)
+		}
 	})
 
 	// Cover
-	c.OnXML(fmt.Sprintf(`//*[@id="%s"]`, id), func(e *colly.XMLElement) {
-		info.CoverURL = e.Request.AbsoluteURL(PreviewSrc(e.Attr("href")))
+	c.OnXML(`//*[@id="fn-sampleImage-imagebox"]/img`, func(e *colly.XMLElement) {
+		info.CoverURL = e.Request.AbsoluteURL(e.Attr("src"))
+	})
+
+	// Cover (fallback)
+	c.OnXML(`//img[starts-with(@id, "package-src-")]`, func(e *colly.XMLElement) {
+		if info.CoverURL != "" {
+			return // ignore if not empty.
+		}
+		info.CoverURL = e.Request.AbsoluteURL(e.Attr("src"))
 	})
 
 	// Fields
@@ -478,33 +487,12 @@ func (fz *FANZA) getMonoMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 		info.Summary = e.Attr("content")
 	})
 
-	// Thumb (fallback)
-	c.OnXML(`//*[@id="sample-video"]//img`, func(e *colly.XMLElement) {
-		if info.ThumbURL != "" {
-			return // ignore if not empty.
-		}
-		if !strings.HasPrefix(e.Attr("id"), "package-src") {
-			return // probably not our img.
-		}
-		info.ThumbURL = e.Request.AbsoluteURL(e.Attr("src"))
-	})
-
-	// Cover (fallback)
-	c.OnXML(`//*[@id="sample-video"]//a[@name="package-image"]`, func(e *colly.XMLElement) {
+	// Cover (fallback again)
+	c.OnXML(`//meta[@property="og:image"]`, func(e *colly.XMLElement) {
 		if info.CoverURL != "" {
 			return // ignore if not empty.
 		}
-		if href := e.Attr("href"); strings.HasSuffix(href, ".jpg") {
-			info.CoverURL = e.Request.AbsoluteURL(href)
-		}
-	})
-
-	// Thumb (fallback again)
-	c.OnXML(`//meta[@property="og:image"]`, func(e *colly.XMLElement) {
-		if info.ThumbURL != "" {
-			return // ignore if not empty.
-		}
-		info.ThumbURL = e.Request.AbsoluteURL(e.Attr("content"))
+		info.CoverURL = e.Request.AbsoluteURL(e.Attr("content"))
 	})
 
 	// Preview Video (DVD)
@@ -804,10 +792,9 @@ func (fz *FANZA) sortMovieSearchResults(keyword string, results []*model.MovieSe
 		b := r.ReplaceAllString(results[j].ID, "${1}${2}")
 		if a == b {
 			// prefer digital results.
-			return strings.Contains(results[i].Homepage, "/digital/") ||
-				!strings.Contains(results[j].Homepage, "/digital/")
+			return IsDigitalURL(results[i].Homepage) && !IsDigitalURL(results[j].Homepage)
 		}
-		return comparer.Compare(a, x) >= comparer.Compare(b, x)
+		return comparer.Compare(a, x) > comparer.Compare(b, x)
 	})
 }
 
@@ -822,7 +809,7 @@ func (fz *FANZA) GetMovieReviewsByID(id string) (reviews []*model.MovieReviewDet
 
 func (fz *FANZA) GetMovieReviewsByURL(rawURL string) (reviews []*model.MovieReviewDetail, err error) {
 	throttle.Wait(Name)
-	if IsDigitalVideoURL(rawURL) {
+	if IsVideoURL(rawURL) {
 		return fz.getDigitalMovieReviewsByURL(rawURL)
 	}
 	return fz.getMonoMovieReviewsByURL(rawURL)
@@ -1077,8 +1064,14 @@ func (fz *FANZA) digitalRedirectFunc(req *http.Request, _ []*http.Request) error
 	return nil
 }
 
-func IsDigitalVideoURL(url string) bool {
+// IsVideoURL reports whether url is on the video.dmm.co.jp site.
+func IsVideoURL(url string) bool {
 	return strings.HasPrefix(url, videoURL)
+}
+
+// IsDigitalURL reports whether url is a digital product.
+func IsDigitalURL(url string) bool {
+	return IsVideoURL(url) || strings.HasPrefix(url, baseDigitalURL)
 }
 
 // ParseNumber parses FANZA-formatted id to general ID.
