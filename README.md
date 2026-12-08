@@ -286,13 +286,24 @@ make image     # 构建 metatube-plus:latest
 ## 升级上游
 
 ```bash
-git fetch upstream
+git fetch upstream --tags
 git merge upstream/main
 # 确认 engine/register.go 保留了 provider/javdb 的 import
+# 预期冲突只有两处：Dockerfile（保留 GOPROXY）与 provider/fanza（保留 throttle.Wait）
 make check
 ```
 
 `provider/javdb` 是本 fork 新增的数据源，上游从未有过（上游 PR #389 加的是 `FC2DB`）。**同步时务必保留 `engine/register.go` 中那一行 import**，否则演员兜底和 JavDB 源会消失。
+
+本 fork 目前同步到上游 `7c837fb`（2026-12-06）。最近一次同步的冲突面固定为两处，都来自「fork 改过同一行」：
+
+| 文件 | 冲突原因 | 处理方式 |
+|---|---|---|
+| `provider/fanza/fanza.go` | fork 的 `throttle.Wait(Name)` 限速与上游 `IsDigitalVideoURL` → `IsVideoURL` 重命名撞行 | 保留限速，采用新函数名 |
+| `Dockerfile` | fork 的 `GOPROXY=goproxy.cn` 与上游删除 `apk --update` 撞行 | 两者都保留 |
+
+> 本 fork 的发布镜像并非用仓库里的 `Dockerfile` 构建（部署脚本在构建机上用 `golang:alpine` 编译二进制再换进镜像），
+> 因此 `Dockerfile` 的冲突只影响仓库整洁度，不影响线上行为；真正改变运行行为的是 `provider/` 下的代码。
 
 ## Credits 与许可
 
