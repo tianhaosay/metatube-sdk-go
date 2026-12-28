@@ -46,7 +46,7 @@ services:
 
 不写标签时默认拉取 `latest`，也就是**当前最新版本**。当前版本为 `v1.04`；需要精确锁定时写 `tianhaosay/metatube-plus:v1.04`。
 
-需要锁定到某个具体版本（比如排查问题）时，可以用提交号作为标签，例如 `tianhaosay/metatube-plus:<提交短号>`。
+需要锁定到某个具体版本（比如排查问题）时，可以用提交号作为标签，例如 `tianhaosay/metatube-plus:dd3c04a`。
 
 需要自己改代码、重新编译时，再走下面的[部署](#部署)章节。
 
