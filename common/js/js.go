@@ -2,60 +2,41 @@ package js
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"time"
 
-	"github.com/robertkrimen/otto"
+	"github.com/grafana/sobek"
 )
 
-// RunVM calls fn with a new VM, interrupting the scripts it runs once ctx
-// is done.
-func RunVM(ctx context.Context, fn func(vm *otto.Otto) error) (err error) {
-	vm := otto.New()
-	vm.Interrupt = make(chan func(), 1)
-
-	stop := context.AfterFunc(ctx, func() {
-		vm.Interrupt <- func() { panic(ctx.Err()) }
-	})
-	defer stop()
-
-	defer func() {
-		if r := recover(); r != nil {
-			if r == ctx.Err() {
-				err = ctx.Err()
-			} else {
-				err = fmt.Errorf("js: script panicked: %v", r)
-			}
-		}
-	}()
-
-	return fn(vm)
-}
-
-func UnmarshalObject[T ~string | ~[]byte](jsCode T, objName string, i any) error {
-	if len(jsCode) == 0 {
-		return errors.New("empty JS code snippet")
+// Unmarshal runs code and unmarshals the JSON value of expr into v.
+func Unmarshal[T ~string | ~[]byte](code T, expr string, v any, opts ...Option) error {
+	if len(code) == 0 {
+		return errors.New("js: empty code")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	o := options{
+		timeout: defaultTimeout,
+		vars:    map[string]any{},
+	}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), o.timeout)
 	defer cancel()
 
-	return RunVM(ctx, func(vm *otto.Otto) error {
-		v, _ := vm.Run(jsCode)
-
-		var err error
-		if objName != "" {
-			v, err = vm.Get(objName)
-			if err != nil {
-				return err
-			}
-		}
-		b, err := v.MarshalJSON()
-		if err != nil {
+	r := NewRuntime()
+	for name, val := range o.vars {
+		if err := r.Set(ctx, name, val); err != nil {
 			return err
 		}
-		return json.Unmarshal(b, i)
-	})
+	}
+	runErr := r.Run(ctx, string(code))
+	if _, ok := errors.AsType[*sobek.InterruptedError](runErr); ok {
+		return runErr
+	}
+	// expr may still be defined after a script error.
+	if err := r.Unmarshal(ctx, expr, v); err != nil {
+		return errors.Join(err, runErr)
+	}
+	return nil
 }

@@ -44,9 +44,9 @@ services:
     restart: unless-stopped
 ```
 
-不写标签时默认拉取 `latest`，也就是**当前最新版本**。当前版本为 `v1.03`；需要精确锁定时写 `tianhaosay/metatube-plus:v1.03`。
+不写标签时默认拉取 `latest`，也就是**当前最新版本**。当前版本为 `v1.04`；需要精确锁定时写 `tianhaosay/metatube-plus:v1.04`。
 
-需要锁定到某个具体版本（比如排查问题）时，可以用提交号作为标签，例如 `tianhaosay/metatube-plus:2ce3840`。
+需要锁定到某个具体版本（比如排查问题）时，可以用提交号作为标签，例如 `tianhaosay/metatube-plus:<提交短号>`。
 
 需要自己改代码、重新编译时，再走下面的[部署](#部署)章节。
 
@@ -289,18 +289,20 @@ make image     # 构建 metatube-plus:latest
 git fetch upstream --tags
 git merge upstream/main
 # 确认 engine/register.go 保留了 provider/javdb 的 import
-# 预期冲突只有两处：Dockerfile（保留 GOPROXY）与 provider/fanza（保留 throttle.Wait）
+# 确认 cmd/extra.go 没有重复注册 /healthz（上游 route/route.go 已注册）
 make check
 ```
 
 `provider/javdb` 是本 fork 新增的数据源，上游从未有过（上游 PR #389 加的是 `FC2DB`）。**同步时务必保留 `engine/register.go` 中那一行 import**，否则演员兜底和 JavDB 源会消失。
 
-本 fork 目前同步到上游 `7c837fb`（2026-12-06）。最近一次同步的冲突面固定为两处，都来自「fork 改过同一行」：
+本 fork 目前同步到上游 `fe67280`（2026-12-27，v1.04）。2026-12-28 这一轮同步（19 个提交）的实际冲突面：
 
-| 文件 | 冲突原因 | 处理方式 |
+| 文件 | 冲突类型 | 处理方式 |
 |---|---|---|
-| `provider/fanza/fanza.go` | fork 的 `throttle.Wait(Name)` 限速与上游 `IsDigitalVideoURL` → `IsVideoURL` 重命名撞行 | 保留限速，采用新函数名 |
-| `Dockerfile` | fork 的 `GOPROXY=goproxy.cn` 与上游删除 `apk --update` 撞行 | 两者都保留 |
+| `README.md` | Git 文本冲突（ compose 示例撞上游依赖表） | 保留 fork 的 compose 示例，不引入上游依赖表 |
+| `cmd/extra.go` | **隐性冲突**（Git 不报）：上游 #466 新增 `/healthz`，与 fork 的 `ginApp.GET("/healthz", manage.HealthHandler)` 重复注册，Gin 启动会 panic | 删除 fork 中的那一行，统一用上游 `route/route.go` 的 `/healthz` |
+
+`provider/fanza/fanza.go`、`provider/factory.go` 已自动合并，fork 的 3 处 `throttle.Wait(Name)` 与 `engine/register.go` 的 `javdb` import 均保留；`Dockerfile` 本轮未与上游冲突。
 
 > 本 fork 的发布镜像并非用仓库里的 `Dockerfile` 构建（部署脚本在构建机上用 `golang:alpine` 编译二进制再换进镜像），
 > 因此 `Dockerfile` 的冲突只影响仓库整洁度，不影响线上行为；真正改变运行行为的是 `provider/` 下的代码。

@@ -110,7 +110,6 @@ func prepareExtra(opts []engine.Option) ([]engine.Option, *enrich.Pipeline) {
 func mountExtra(ginApp *gin.Engine, pipe *enrich.Pipeline, token auth.Validator) *gin.Engine {
 	pipe.SetActorFallback(buildActorFallback())
 	manage.SetPipeline(pipe)
-	ginApp.GET("/healthz", manage.HealthHandler)
 
 	if Config.Manage && Config.ManageEmbyURL != "" {
 		var libraries []string

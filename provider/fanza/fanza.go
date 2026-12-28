@@ -530,13 +530,13 @@ func (fz *FANZA) getMonoMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 			extractCode := func(v string) string {
 				for _, jsCode := range jsCodes {
 					if strings.Contains(jsCode, v) {
-						return strings.ReplaceAll(jsCode, "const ", "var ")
+						return jsCode
 					}
 				}
 				return ""
 			}
-			_ = js.UnmarshalObject(extractCode("autoPlayerFloor"), "autoPlayerFloor", &autoPlayerFloor)
-			_ = js.UnmarshalObject(extractCode("autoPlayerMovieFlg"), "autoPlayerMovieFlg", &autoPlayerMovieFlg)
+			_ = js.Unmarshal(extractCode("autoPlayerFloor"), "autoPlayerFloor", &autoPlayerFloor)
+			_ = js.Unmarshal(extractCode("autoPlayerMovieFlg"), "autoPlayerMovieFlg", &autoPlayerMovieFlg)
 			if autoPlayerFloor == "" {
 				return // skip
 			}
@@ -629,8 +629,7 @@ func (fz *FANZA) getMonoMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 
 	vErr := c.Visit(info.Homepage)
 	if vErr != nil {
-		var urlErr *url.Error
-		if errors.As(vErr, &urlErr) && errors.Is(urlErr.Err, errRequireNewHandler) {
+		if urlErr, ok := errors.AsType[*url.Error](vErr); ok && errors.Is(urlErr.Err, errRequireNewHandler) {
 			return fz.getDigitalMovieInfoByURL(urlErr.URL) // use the new handler.
 		}
 		err = vErr
@@ -648,11 +647,11 @@ func (fz *FANZA) NormalizeMovieKeyword(keyword string) string {
 func (fz *FANZA) SearchMovie(keyword string) ([]*model.MovieSearchResult, error) {
 	throttle.Wait(Name)
 	if strings.Contains(keyword, "-") {
-		if results, err := fz.searchMovieNext(strings.Replace(keyword,
+		if results, err := fz.searchMovieNext(
 			/* FANZA cannot search hyphened number */
-			"-", "00", 1) +
-			/* Add a `#` sign to distinguish 001 style number */
-			"#"); err == nil && len(results) > 0 {
+			padKeyword(keyword) +
+				/* Add a `#` sign to distinguish 001 style number */
+				"#"); err == nil && len(results) > 0 {
 			return results, nil
 		}
 	}
@@ -886,8 +885,7 @@ func (fz *FANZA) getMonoMovieReviewsByURL(rawURL string) (reviews []*model.Movie
 	})
 
 	if vErr := c.Visit(rawURL); vErr != nil {
-		var urlErr *url.Error
-		if errors.As(vErr, &urlErr) && errors.Is(urlErr.Err, errRequireNewHandler) {
+		if urlErr, ok := errors.AsType[*url.Error](vErr); ok && errors.Is(urlErr.Err, errRequireNewHandler) {
 			return fz.getDigitalMovieReviewsByURL(urlErr.URL)
 		}
 		err = vErr
@@ -1141,6 +1139,15 @@ func PreviewSrc(s string) string {
 		return strings.Replace(s, m[1], "jp"+m[1], 1)
 	}
 	return strings.Replace(s, "-", "jp-", 1)
+}
+
+// padKeyword pads the number after the hyphen to 5 digits.
+func padKeyword(s string) string {
+	if ss := regexp.MustCompile(`^([^-]+)-(\d+)(.*)$`).FindStringSubmatch(s); len(ss) == 4 {
+		n, _ := strconv.Atoi(ss[2])
+		return fmt.Sprintf("%s%05d%s", ss[1], n, ss[3])
+	}
+	return s
 }
 
 func init() {
